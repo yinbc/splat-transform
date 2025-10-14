@@ -43,6 +43,7 @@ splat-transform [GLOBAL] input [ACTIONS]  ...  output [ACTIONS]
 | `.ply` | ✅ | ✅ | Standard PLY format |
 | `.sog` | ✅ | ✅ | Bundled super-compressed format (recommended) |
 | `meta.json` | ✅ | ✅ | Unbundled super-compressed format (accompanied by `.webp` textures) |
+| `lod-meta.json` | ❌ | ✅ | Level-of-Detail hierarchical format with spatial indexing |
 | `.compressed.ply` | ✅ | ✅ | Compressed PLY format (auto-detected and decompressed on read) |
 | `.ksplat` | ✅ | ❌ | Compressed splat format (mkkellogg format) |
 | `.splat` | ✅ | ❌ | Compressed splat format (antimatter15 format) |
@@ -66,6 +67,7 @@ Actions can be repeated and applied in any order:
 -V, --filter-value     <name,cmp,value> Keep splats where <name> <cmp> <value>
                                           cmp ∈ {lt,lte,gt,gte,eq,neq}
 -p, --params           <key=val,...>    Pass parameters to .mjs generator script
+-l, --lod              <n>              Specify the level of detail, n >= 0
 ```
 
 ## Global Options
@@ -165,6 +167,23 @@ Generator scripts can be used to synthesize gaussian splat data. See [gen-grid.m
 ```bash
 splat-transform gen-grid.mjs -p width=10,height=10,scale=10,color=0.1 scenes/grid.ply -w
 ```
+
+### Level of Detail (LOD)
+
+Create hierarchical level-of-detail structures for efficient streaming and adaptive rendering:
+
+```bash
+# Create LOD structure from multiple detail levels
+splat-transform lod0.ply --lod 0 lod1.ply --lod 1 lod2.ply --lod 2 scenes/lod-meta.json
+
+# Single file with LOD tagging
+splat-transform input.ply --lod 0 output/lod-meta.json
+
+# Combine with filtering for automatic LOD generation
+splat-transform input.ply --lod 0 input.ply -V scale_0,gt,-2 --lod 1 scenes/lod-meta.json
+```
+
+The LOD system creates a spatial hierarchy using K-d trees and generates compressed SOG files organized by detail level. See [LOD Algorithm Documentation](docs/LOD_ALGORITHM.md) for technical details.
 
 ## Getting Help
 
