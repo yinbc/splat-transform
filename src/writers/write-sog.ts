@@ -110,6 +110,9 @@ const writeFile = async (filename: string, data: Uint8Array) => {
 let webPCodec: WebPCodec;
 let gpuDevice: GpuDevice;
 
+// WebP maximum dimension is 16383 pixels; use largest multiple of 4 within that limit
+const WEBP_MAX_DIM = 16380;
+
 const writeSog = async (fileHandle: FileHandle, dataTable: DataTable, outputFilename: string, options: Options, indices = generateIndices(dataTable)) => {
     // initialize output stream
     const isBundle = outputFilename.toLowerCase().endsWith('.sog');
@@ -117,8 +120,16 @@ const writeSog = async (fileHandle: FileHandle, dataTable: DataTable, outputFile
     const zipWriter = fileWriter && new ZipWriter(fileWriter);
 
     const numRows = indices.length;
-    const width = Math.ceil(Math.sqrt(numRows) / 4) * 4;
+    const width = Math.min(Math.ceil(Math.sqrt(numRows) / 4) * 4, WEBP_MAX_DIM);
     const height = Math.ceil(numRows / width / 4) * 4;
+
+    if (height > WEBP_MAX_DIM) {
+        throw new Error(
+            `Dataset has ${numRows} Gaussians which requires a ${width}x${height} texture, ` +
+            `exceeding the WebP maximum of ${WEBP_MAX_DIM}x${WEBP_MAX_DIM} (${WEBP_MAX_DIM * WEBP_MAX_DIM} Gaussians). ` +
+            `Please reduce the number of Gaussians or use LOD output format to split into smaller chunks.`
+        );
+    }
     const channels = 4;
 
     // the layout function determines how the data is packed into the output texture.

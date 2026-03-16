@@ -27,7 +27,8 @@ class WebPCodec {
 
         const ok = Module._webp_encode_lossless_rgba(inPtr, width, height, stride, outPtrPtr, outSizePtr);
         if (!ok) {
-            throw new Error('WebP lossless encode failed');
+            Module._free(inPtr); Module._free(outPtrPtr); Module._free(outSizePtr);
+            throw new Error(`WebP lossless encode failed (${width}x${height}, ${rgba.length} bytes). Maximum supported dimension is 16383x16383.`);
         }
 
         const outPtr = Module.HEAPU32[outPtrPtr >> 2];
