@@ -191,6 +191,16 @@ const writeVoxel = async (options: WriteVoxelOptions, fs: FileSystem): Promise<v
     const numBlocksY = Math.round((gridBounds.max.y - gridBounds.min.y) / blockSize);
     const numBlocksZ = Math.round((gridBounds.max.z - gridBounds.min.z) / blockSize);
 
+    // Guard against excessively small voxel sizes that would create billions of blocks
+    const totalBlocks = numBlocksX * numBlocksY * numBlocksZ;
+    if (totalBlocks > 100_000_000) {
+        throw new Error(
+            `Voxel resolution ${voxelResolution} is too small for this scene — ` +
+            `would create ${numBlocksX}x${numBlocksY}x${numBlocksZ} = ${totalBlocks.toLocaleString()} blocks. ` +
+            `Try increasing voxelResolution (current: ${voxelResolution}).`
+        );
+    }
+
     // Phase 4: Double-buffered pipelined voxelization
     // Uses two GPU dispatch slots so the CPU can prepare the next mega-dispatch
     // (BVH queries + index copying) while the GPU executes the current one.

@@ -29,6 +29,29 @@ const FACE_Z3_HI = 0xFFFF0000 >>> 0;
 const SOLID_MASK = 0xFFFFFFFF >>> 0;
 
 // ============================================================================
+// Binary search helper
+// ============================================================================
+
+/**
+ * Check if a value exists in a sorted number array using binary search.
+ *
+ * @param sorted - Sorted array of numbers.
+ * @param value - Value to search for.
+ * @returns True if the value is found.
+ */
+function sortedHas(sorted: number[], value: number): boolean {
+    let lo = 0;
+    let hi = sorted.length;
+    while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (sorted[mid] < value) lo = mid + 1;
+        else if (sorted[mid] > value) hi = mid;
+        else return true;
+    }
+    return false;
+}
+
+// ============================================================================
 // Main function
 // ============================================================================
 
@@ -50,11 +73,10 @@ function filterAndFillBlocks(accumulator: BlockAccumulator): BlockAccumulator {
     const solid = accumulator.getSolidBlocks();
     const masks = mixed.masks;
 
-    // Build lookup structures from original (unmodified) data
-    const solidSet = new Set<number>();
-    for (let i = 0; i < solid.length; i++) {
-        solidSet.add(solid[i]);
-    }
+    // Build lookup structures from original (unmodified) data.
+    // Use a sorted array + binary search instead of Set to avoid V8's
+    // Set maximum size limit (~16M entries) when voxel count is very large.
+    const sortedSolid = solid.slice().sort((a, b) => a - b);
 
     const mixedMap = new Map<number, number>();
     for (let i = 0; i < mixed.morton.length; i++) {
@@ -105,41 +127,41 @@ function filterAndFillBlocks(accumulator: BlockAccumulator): BlockAccumulator {
         // bits, shift to align with our face positions, OR into the direction mask.
 
         // +X: our lx=3 face <- adjacent's lx=0 face (shifted left by 3)
-        addCrossFace(bx + 1, by, bz, solidSet, mixedMap, masks,
+        addCrossFace(bx + 1, by, bz, sortedSolid, mixedMap, masks,
             FACE_X3, FACE_X0, 3, true, pxLo, pxHi,
             (lo, hi) => {
                 pxLo = lo; pxHi = hi;
             });
 
         // -X: our lx=0 face <- adjacent's lx=3 face (shifted right by 3)
-        addCrossFace(bx - 1, by, bz, solidSet, mixedMap, masks,
+        addCrossFace(bx - 1, by, bz, sortedSolid, mixedMap, masks,
             FACE_X0, FACE_X3, 3, false, mxLo, mxHi,
             (lo, hi) => {
                 mxLo = lo; mxHi = hi;
             });
 
         // +Y: our ly=3 face <- adjacent's ly=0 face (shifted left by 12)
-        addCrossFace(bx, by + 1, bz, solidSet, mixedMap, masks,
+        addCrossFace(bx, by + 1, bz, sortedSolid, mixedMap, masks,
             FACE_Y3, FACE_Y0, 12, true, pyLo, pyHi,
             (lo, hi) => {
                 pyLo = lo; pyHi = hi;
             });
 
         // -Y: our ly=0 face <- adjacent's ly=3 face (shifted right by 12)
-        addCrossFace(bx, by - 1, bz, solidSet, mixedMap, masks,
+        addCrossFace(bx, by - 1, bz, sortedSolid, mixedMap, masks,
             FACE_Y0, FACE_Y3, 12, false, myLo, myHi,
             (lo, hi) => {
                 myLo = lo; myHi = hi;
             });
 
         // +Z: our lz=3 face (hi bits 16-31) <- adjacent's lz=0 face (lo bits 0-15)
-        addCrossFaceZ(bx, by, bz + 1, solidSet, mixedMap, masks, true, pzLo, pzHi,
+        addCrossFaceZ(bx, by, bz + 1, sortedSolid, mixedMap, masks, true, pzLo, pzHi,
             (lo, hi) => {
                 pzLo = lo; pzHi = hi;
             });
 
         // -Z: our lz=0 face (lo bits 0-15) <- adjacent's lz=3 face (hi bits 16-31)
-        addCrossFaceZ(bx, by, bz - 1, solidSet, mixedMap, masks, false, mzLo, mzHi,
+        addCrossFaceZ(bx, by, bz - 1, sortedSolid, mixedMap, masks, false, mzLo, mzHi,
             (lo, hi) => {
                 mzLo = lo; mzHi = hi;
             });
@@ -194,7 +216,7 @@ function filterAndFillBlocks(accumulator: BlockAccumulator): BlockAccumulator {
  * @param nx - Adjacent block X coordinate.
  * @param ny - Adjacent block Y coordinate.
  * @param nz - Adjacent block Z coordinate.
- * @param solidSet - Set of Morton codes for solid blocks.
+ * @param sortedSolid - Sorted array of Morton codes for solid blocks.
  * @param mixedMap - Map from Morton code to index in the mixed masks array.
  * @param masks - Interleaved voxel masks for mixed blocks [lo0, hi0, lo1, hi1, ...].
  * @param ourFaceMask - Bit mask selecting our block's face positions.
@@ -207,7 +229,7 @@ function filterAndFillBlocks(accumulator: BlockAccumulator): BlockAccumulator {
  */
 function addCrossFace(
     nx: number, ny: number, nz: number,
-    solidSet: Set<number>,
+    sortedSolid: number[],
     mixedMap: Map<number, number>,
     masks: number[],
     ourFaceMask: number,
@@ -219,7 +241,7 @@ function addCrossFace(
 ): void {
     const adjMorton = xyzToMorton(nx, ny, nz);
 
-    if (solidSet.has(adjMorton)) {
+    if (sortedHas(sortedSolid,adjMorton)) {
         write(curLo | ourFaceMask, curHi | ourFaceMask);
         return;
     }
@@ -251,7 +273,7 @@ function addCrossFace(
  * @param nx - Adjacent block X coordinate.
  * @param ny - Adjacent block Y coordinate.
  * @param nz - Adjacent block Z coordinate.
- * @param solidSet - Set of Morton codes for solid blocks.
+ * @param sortedSolid - Sorted array of Morton codes for solid blocks.
  * @param mixedMap - Map from Morton code to index in the mixed masks array.
  * @param masks - Interleaved voxel masks for mixed blocks [lo0, hi0, lo1, hi1, ...].
  * @param plusZ - True for +Z direction, false for -Z.
@@ -261,7 +283,7 @@ function addCrossFace(
  */
 function addCrossFaceZ(
     nx: number, ny: number, nz: number,
-    solidSet: Set<number>,
+    sortedSolid: number[],
     mixedMap: Map<number, number>,
     masks: number[],
     plusZ: boolean,
@@ -270,7 +292,7 @@ function addCrossFaceZ(
 ): void {
     const adjMorton = xyzToMorton(nx, ny, nz);
 
-    if (solidSet.has(adjMorton)) {
+    if (sortedHas(sortedSolid,adjMorton)) {
         if (plusZ) {
             write(curLo, curHi | FACE_Z3_HI);
         } else {
